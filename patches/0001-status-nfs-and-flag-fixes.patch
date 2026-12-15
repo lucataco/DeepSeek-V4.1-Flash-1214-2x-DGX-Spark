@@ -1,0 +1,164 @@
+diff --git a/docs/abliterated.md b/docs/abliterated.md
+index 2473a15..984cbe2 100644
+--- a/docs/abliterated.md
++++ b/docs/abliterated.md
+@@ -38,6 +38,7 @@ to the repository. Preparation downloads the matching overlay before the image b
+ and reports an access error if the download fails. `hf` uses the token on the head; the recipe does not pass `HF_TOKEN`
+ in command arguments or forward it as an environment variable to the worker or serving containers. A saved login token
+ inside `HF_CACHE` is part of the shared cache; use `HF_TOKEN` or a token path outside that cache to keep it out of the mounts.
++`hf auth login` also chmods that cache to `0700`, which the worker cannot enter over this export (root is root-squashed). Preparation restores other-traverse and does not make the token files readable.
+ `DRY_RUN=1 ABLIT=1 ./start.sh` prints the notice without downloading or checking access.
+ 
+ The overlay is pinned at `0bdc2036113c4fdda38ef6005b3cbc0bc0dfa0f0` (`ABLIT_REVISION`, a full commit hash).
+diff --git a/docs/requirements.md b/docs/requirements.md
+index 3a79cf7..90d42e5 100644
+--- a/docs/requirements.md
++++ b/docs/requirements.md
+@@ -32,6 +32,9 @@ The hardware, link, ssh, Docker, disk and NFS setup the recipe needs. The README
+   sudo exportfs -ra
+   ```
+ 
++  `hf auth login` writes the token into that cache and chmods the directory to `0700`. The worker's container is root, which this export root-squashes to nobody, so a `0700` export root is then unreadable (`cannot read the model/kit`). `start.sh` restores other-traverse on the export root and leaves the token files owner-only. Do not widen those token files.
++
++
+   If `prepare.sh` or `start.sh` stops with "cannot read the model/kit", read the output above it: Docker mount errors are
+   preserved, or the check names the missing, empty or unreadable file. Check `sudo exportfs -v` on the head: the export must
+   list the *worker's* address on the link (the user@address in the message), the exported path must be `NFS_PATH`, and the worker must
+diff --git a/scripts/nodes.sh b/scripts/nodes.sh
+index 4f374a3..31e72b5 100755
+--- a/scripts/nodes.sh
++++ b/scripts/nodes.sh
+@@ -91,8 +91,20 @@ ensure_nfs_volume() {
+ worker_nfs() { local i=$1; shift; worker "$i" "docker run --rm --entrypoint '$1' -v '$NFS_VOLUME:/hf:ro' '$IMAGE' $(printf '%q ' "${@:2}")"; }
+ # Check the worker's actual file view, not just a successful mount or a prepared marker.
+ # Also works with the documented PREPARE=0 / host-path NFS_VOLUME setup: do not create a volume here.
++# huggingface_hub chmods $HF_HOME to 0700 when it stores a token (hf auth login).
++# Rank containers run as root; this export root-squashes root to nobody, so a 0700
++# export root is unreadable. Restore other-traverse only. Token files stay 0600.
++nfs_export_traversable() {
++  [[ -n "${HF_CACHE:-}" && -d "$HF_CACHE" ]] || return 0
++  [[ "$(stat -c %A "$HF_CACHE" 2>/dev/null || true)" == *x ]] && return 0
++  chmod o+rx "$HF_CACHE" || return 0
++  if declare -F log >/dev/null; then
++    log "Made $HF_CACHE traversable by other (token files stay owner-only): a 0700 export root is unreadable to the worker's root-squashed NFS client"
++  fi
++}
+ worker_files_check() {
+   local i=$1 out
++  nfs_export_traversable
+   if out=$(worker_nfs "$i" sh -ec '
+     for f in "$@"; do
+       if [ ! -f "$f" ] || [ ! -r "$f" ] || [ ! -s "$f" ]; then
+diff --git a/scripts/test_worker_files.py b/scripts/test_worker_files.py
+index 83cd12a..847a739 100644
+--- a/scripts/test_worker_files.py
++++ b/scripts/test_worker_files.py
+@@ -130,6 +130,34 @@ worker_files_check 1
+         prepare = (ROOT / "scripts/prepare.sh").read_text()
+         self.assertIn("ensure_nfs_volume 1\nworker_files_check 1\n", prepare)
+ 
++    def test_locked_cache_becomes_traversable_without_widening_token(self):
++        locked = self.base / "locked-hf"
++        locked.mkdir()
++        locked.chmod(0o700)
++        token = locked / "token"
++        token.write_text("secret\n")
++        token.chmod(0o600)
++        script = r"""
++set -euo pipefail
++source "$1/scripts/nodes.sh"
++worker() { shift; eval "$*"; }
++worker_host() { echo worker.example; }
++nfs_server() { echo 192.0.2.1; }
++model_in_container() { printf '%s\n' "$MODEL_PATH"; }
++die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
++log() { printf 'LOG: %s\n' "$*"; }
++NFS_VOLUME=$VOLUME; NFS_PATH=/; IMAGE=test-image; KIT_SUB=kit-test; DATA_SUB=data-test
++HF_CACHE=$LOCKED
++worker_files_check 1
++"""
++        env = dict(self.env, MODEL_PATH="/hf/checkpoint", LOCKED=str(locked))
++        result = subprocess.run(["bash", "-c", script, "test", str(ROOT)], env=env, text=True, capture_output=True)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertTrue(locked.stat().st_mode & 0o001)
++        self.assertEqual(token.stat().st_mode & 0o077, 0)
++        self.assertIn("token files stay owner-only", result.stdout)
++
++
+ 
+ if __name__ == "__main__":
+     unittest.main()
+diff --git a/scripts/zig_flags.py b/scripts/zig_flags.py
+index 7d3f3ff..7d44a9a 100755
+--- a/scripts/zig_flags.py
++++ b/scripts/zig_flags.py
+@@ -16,6 +16,7 @@ while i < len(args):
+     a = args[i]
+     i += 1
+     if not a.startswith("--"):
++        errors.append(f"unrecognized argument: {a}")
+         continue
+     name, eq, value = a.partition("=")
+     if name not in flags:
+diff --git a/start.sh b/start.sh
+index 338f828..3f29ee9 100755
+--- a/start.sh
++++ b/start.sh
+@@ -13,13 +13,16 @@
+ #                               # images); if the server already runs, says so and leaves it alone
+ #   SPILL_GIB=64 KV_SHARD=1 ./start.sh restart   # the ported spill v2 and KV sharding on, as the pair was validated
+ #   ./start.sh restart          # stop both ranks (./stop.sh), then start again (e.g. after changing settings)
++#   ./start.sh status           # report both ranks and whether the API answers; starts and stops nothing
++#   ./start.sh start            # same as ./start.sh
+ #   CONTEXT=262144 ./start.sh restart
+ #   EAQ_V1_1=1 ./start.sh restart # the experimental EAQ v1.1 mixed pack instead of the EAQ v1 default
+ #   ABLIT=1 ./start.sh restart   # Mia EAQ 2.9 bpw + Keys overlay; requires your HF token and gated repo access
+ #   API_KEY=1 ./start.sh restart  # require an API key (generated in $STATE_DIR/api-key, mode 600; see scripts/config.sh)
+ #   FOREGROUND=1 ./start.sh       # stay attached to rank 0's log and exit with its code (for systemd Restart=on-failure)
+ #   DRY_RUN=1 ./start.sh        # print the link found and both ranks' docker commands, change nothing and start nothing
+-# Extra arguments go to rank 0's `tensorfold-native serve` after the defaults, so they win.
++# Extra arguments must be tensorfold-native flags (`--...`); they go to rank 0's serve after the defaults, so they win.
++# A bare word is not a flag: `status` and `start` are subcommands, and any other bare word is refused before anything is stopped.
+ # Setup: WORKER (an ssh target, key-based) in scripts/local.sh.
+ # Settings, from the environment, scripts/local.sh or ./.env (defaults and their notes in scripts/config.sh):
+ #   serving  CONTEXT, POOL, PARALLEL, ROUND_ROWS, MAX_TOKENS, THINKING, REASONING_EFFORT, THINKING_BUDGET, TEMPERATURE, TOP_P, TOP_K, DRAFTS,
+@@ -50,11 +53,39 @@ source ./scripts/nodes.sh
+ 
+ usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; }
+ WAIT_TIMEOUT="${WAIT_TIMEOUT:-2400}"
++show_status() {
++  local here=down there=down api=not-checked ablit="" code=0
++  [[ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null || true)" == true ]] && here=up
++  [[ "$(worker 1 docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null || true)" == true ]] && there=up
++  if [[ "$here" == up ]]; then
++    ablit=$(docker inspect -f '{{index .Config.Labels "tf.recipe.ablit"}}' "$CONTAINER_NAME" 2>/dev/null || true)
++    if curl -sf --max-time 5 "http://127.0.0.1:${PORT}/v1/models" >/dev/null; then api=answering; else api=not-answering; code=1; fi
++  else
++    api=down
++    code=1
++  fi
++  [[ "$there" == up ]] || code=1
++  printf 'rank 0 (this node): %s\n' "$here"
++  printf 'rank 1 (%s): %s\n' "$(worker_host 1)" "$there"
++  printf 'api http://127.0.0.1:%s/v1: %s\n' "$PORT" "$api"
++  [[ -n "$ablit" && "$ablit" != "<no value>" ]] && printf 'overlay: %s\n' "$ablit"
++  return "$code"
++}
+ MODE=start
+ case "${1:-}" in
+   restart) MODE=restart; shift ;;
++  start) shift ;;
++  status) MODE=status; shift ;;
+   help|-h|--help) usage; exit 0 ;;
+ esac
++if [[ "$MODE" == status ]]; then
++  [[ $# -eq 0 ]] || die "./start.sh status takes no arguments"
++  show_status
++  exit $?
++fi
++for arg in "$@"; do
++  [[ "$arg" == -* ]] || die "unknown argument '$arg': ./start.sh status reports the server, ./start.sh restart restarts it; extra arguments must be tensorfold-native flags"
++done
+ ablit_notice
+ DRY=0; [[ "${DRY_RUN:-0}" == 1 ]] && DRY=1
+ for v in CONTEXT PARALLEL MAX_TOKENS TOP_K; do [[ "${!v}" =~ ^[1-9][0-9]*$ ]] || die "$v is a positive count, not ${!v}"; done

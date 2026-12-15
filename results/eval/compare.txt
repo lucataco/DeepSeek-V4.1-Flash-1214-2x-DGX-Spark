@@ -1,0 +1,22 @@
+subset digest 09c2e6cc43e275af; reference = deepseek
+
+== gsm8k, thinking off (n=100)
+  local       97.0%  [91.5-99.0]  unparsed 0  length-cut 0  errors 0  mean tokens    152  | vs deepseek: same answer  99.0%, +1/-0, McNemar p=1.00
+  deepseek    96.0%  [90.2-98.4]  unparsed 0  length-cut 1  errors 0  mean tokens    173
+  deepinfra   96.0%  [90.2-98.4]  unparsed 0  length-cut 1  errors 0  mean tokens    161  | vs deepseek: same answer  98.0%, +1/-1, McNemar p=1.00
+
+== gsm8k, thinking on (n=100)
+  local       98.0%  [93.0-99.4]  unparsed 0  length-cut 0  errors 0  mean tokens    270  | vs deepseek: same answer 100.0%, +0/-0, McNemar p=1.00
+  deepseek    98.0%  [93.0-99.4]  unparsed 0  length-cut 0  errors 0  mean tokens    255
+  deepinfra   98.0%  [93.0-99.4]  unparsed 0  length-cut 0  errors 0  mean tokens    245  | vs deepseek: same answer 100.0%, +0/-0, McNemar p=1.00
+
+== mmlu, thinking off (n=200)
+  local       85.5%  [80.0-89.7]  unparsed 0  length-cut 0  errors 0  mean tokens      2  | vs deepseek: same answer  97.0%, +2/-2, McNemar p=1.00
+  deepseek    85.5%  [80.0-89.7]  unparsed 1  length-cut 0  errors 1  mean tokens      1
+  deepinfra   85.5%  [80.0-89.7]  unparsed 1  length-cut 0  errors 1  mean tokens      2  | vs deepseek: same answer  97.0%, +2/-2, McNemar p=1.00
+
+== mmlu, thinking on (n=200)
+  local       91.5%  [86.8-94.6]  unparsed 4  length-cut 4  errors 0  mean tokens    583  | vs deepseek: same answer  96.5%, +1/-5, McNemar p=0.22
+  deepseek    93.5%  [89.2-96.2]  unparsed 2  length-cut 2  errors 0  mean tokens    519
+  deepinfra   93.0%  [88.6-95.8]  unparsed 2  length-cut 2  errors 0  mean tokens    460  | vs deepseek: same answer  99.0%, +0/-1, McNemar p=1.00
+

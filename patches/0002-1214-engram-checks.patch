@@ -1,0 +1,37 @@
+diff --git a/scripts/prepare.sh b/scripts/prepare.sh
+index 5647f07..bb9f7ea 100755
+--- a/scripts/prepare.sh
++++ b/scripts/prepare.sh
+@@ -134,12 +134,17 @@ ESNAP="$(engram_cache_dir)/snapshots/$(engram_rev)"
+ declare -A want_size=([model-00047-of-00048.safetensors]=101535150936 [model-00048-of-00048.safetensors]=101537926640)
+ declare -A want_sha=([model-00047-of-00048.safetensors]=76a05106ece259be83d1bfea0dcb54f23377864ee60fd321690f35e6698a2af5
+                      [model-00048-of-00048.safetensors]=9dc51433e195bc78b5ad846b68643cc0351d3b174e5e4309222d3b7402c83afd)
++# 1214 (deepseek-ai/DeepSeek-V4.1-Flash-1214 @ 1589ebaa): same shard sizes as 1017, new tables (its card's sha256)
++if [[ "$ENGRAM_ID" == deepseek-ai/DeepSeek-V4.1-Flash-1214 ]]; then
++  want_sha=([model-00047-of-00048.safetensors]=d2f2b00b1913d0c508acee1c04051c648ce9dcf4e0328702fc5f0ed4d14dc7bf
++            [model-00048-of-00048.safetensors]=56f2a0e34e77d02ced3a9a25569283b1836dd0480faeb5c26811d9fdb70e9ead)
++fi
+ for f in model.safetensors.index.json config.json "${shards[@]}"; do [[ -s "$ESNAP/$f" ]] || die "$ENGRAM_ID: $ESNAP/$f is missing"; done
+-if [[ "$ENGRAM_ID" == deepseek-ai/DeepSeek-V4.1-Flash-1017 ]]; then
++if [[ "$ENGRAM_ID" == deepseek-ai/DeepSeek-V4.1-Flash-1017 || "$ENGRAM_ID" == deepseek-ai/DeepSeek-V4.1-Flash-1214 ]]; then
+   for f in "${shards[@]}"; do
+     [[ -n "${want_size[$f]:-}" ]] || continue
+     [[ "$(stat -L -c %s "$ESNAP/$f")" == "${want_size[$f]}" ]] ||
+-      die "$f is $(stat -L -c %s "$ESNAP/$f") bytes, not the 1017 release's ${want_size[$f]}: remove $ESNAP and download again"
++      die "$f is $(stat -L -c %s "$ESNAP/$f") bytes, not the release's ${want_size[$f]}: remove $ESNAP and download again"
+     if [[ "${VERIFY_SHA:-0}" == 1 ]]; then
+       log "sha256 of $f"
+       [[ "$(sha256sum "$ESNAP/$f" | cut -d' ' -f1)" == "${want_sha[$f]}" ]] || die "$f does not match the model card's sha256"
+diff --git a/start.sh b/start.sh
+index 3f29ee9..cc5e564 100755
+--- a/start.sh
++++ b/start.sh
+@@ -217,7 +217,7 @@ step 2 "Checks: link, previous server, port, memory"
+ if [[ -n "$HEAD_ENGRAM_DIR" ]] && (( ! DRY )); then
+   for f in $ENGRAM_SHARDS; do
+     [[ -f "$HEAD_ENGRAM_DIR/$f" ]] || die "HEAD_ENGRAM_DIR $HEAD_ENGRAM_DIR has no $f (needs: $ENGRAM_SHARDS)"
+-    if [[ "$ENGRAM_ID" == deepseek-ai/DeepSeek-V4.1-Flash-1017 && -n "${ENGRAM_SHARD_SIZE[$f]:-}" ]]; then
++    if [[ ( "$ENGRAM_ID" == deepseek-ai/DeepSeek-V4.1-Flash-1017 || "$ENGRAM_ID" == deepseek-ai/DeepSeek-V4.1-Flash-1214 ) && -n "${ENGRAM_SHARD_SIZE[$f]:-}" ]]; then
+       [[ "$(stat -L -c %s "$HEAD_ENGRAM_DIR/$f")" == "${ENGRAM_SHARD_SIZE[$f]}" ]] ||
+         die "$HEAD_ENGRAM_DIR/$f is $(stat -L -c %s "$HEAD_ENGRAM_DIR/$f") bytes, not the release's ${ENGRAM_SHARD_SIZE[$f]}: copy it again (or unset HEAD_ENGRAM_DIR)"
+     fi

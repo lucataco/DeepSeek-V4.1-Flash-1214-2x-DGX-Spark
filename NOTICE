@@ -1,0 +1,39 @@
+DeepSeek-V4.1-Flash-1214-2x-DGX-Spark
+Copyright 2026 lucataco
+
+This repository is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It contains, uses or downloads the following third-party work:
+
+patches/*.patch
+  Changes to MiaAI-Lab/DeepSeek-v4.1-Flash-1017-2x-DGX-Sparks (commit c7f2b85), Apache License 2.0. The patches contain
+  context lines from that repository. https://github.com/MiaAI-Lab/DeepSeek-v4.1-Flash-1017-2x-DGX-Sparks
+
+eval/quality_eval.py
+  Modified copy of tools/dsv41/quality_eval.py from bertholomus/TensorFold (branch deepseek-v41-tp2, commit 8e0966e),
+  Apache License 2.0. Changes (also listed in the file's docstring): --key-env, --provider (OpenRouter reasoning field
+  and provider pinning), and extra per-row fields (provider, reasoning length, reply tail).
+  https://github.com/bertholomus/TensorFold
+
+convert/layout.json.gz
+  Tensor names, dtypes and shapes (no weight values) of Mia-AiLab/DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1-2.9-bpw,
+  MIT License.
+
+convert/manifest.json
+  File list, sizes and sha256 values of deepseek-ai/DeepSeek-V4.1-Flash-1214 at 1589ebaa, as the Hugging Face API
+  returns them. Copyright (c) 2023 DeepSeek, MIT License.
+
+Downloaded at run time, not included:
+  - The serving recipe, MiaAI-Lab/DeepSeek-v4.1-Flash-1017-2x-DGX-Sparks @ c7f2b85 (scripts/setup.sh), Apache License
+    2.0, and what it builds: the TensorFold native engine (bertholomus/TensorFold, Apache License 2.0, built on
+    ashhart/TensorFold, Apache License 2.0), the kernel kit (bertholomus/deepseek-v4.1-tensorfold-tp2-2xgb10, Apache License 2.0), Zig, and
+    the NVIDIA PyTorch container nvcr.io/nvidia/pytorch:26.07-py3 under NVIDIA's container license terms.
+  - tools/dsv41/kit_bench.py from bertholomus/TensorFold @ 8e0966e (bench/run-bench.sh), Apache License 2.0.
+  - ExLlamaV3 1.7.4 (turboderp-org/exllamav3, MIT License), installed inside the Hugging Face Jobs container by convert/.
+  - DeepSeek-V4.1-Flash-1214: weights (convert/), Engram shards, chat template, encoder test files and tokenizer config
+    (recipe, tests/), Copyright (c) 2023 DeepSeek, MIT License.
+  - lucataco/DeepSeek-V4.1-Flash-1214-EXL3-2.9bpw, derived from DeepSeek-V4.1-Flash-1214, MIT License.
+  - MMLU (cais/mmlu, MIT) and GSM8K (openai/gsm8k, MIT) test splits (eval/prepare-data.py).
+
+results/eval/*.json contain model outputs (reply tails) from the local server and from DeepSeek-V4.1-Flash-1214 served
+by DeepSeek and DeepInfra through OpenRouter.

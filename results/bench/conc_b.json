@@ -1,0 +1,100 @@
+{
+ "cmd": "concurrent",
+ "base": "http://127.0.0.1:8888",
+ "model": "DeepSeek-V4.1-Flash-1214",
+ "unix": 1797314794.5742064,
+ "result": [
+  {
+   "streams": 2,
+   "rep": 0,
+   "max_tokens": 384,
+   "total_tokens": 768,
+   "wall_s": 8.173500452998269,
+   "aggregate_tps": 93.96218969049865,
+   "per_stream_decode_tps": [
+    88.035,
+    47.729
+   ],
+   "per_stream_tokens": [
+    384,
+    384
+   ],
+   "ttft_s": [
+    0.327,
+    0.149
+   ]
+  },
+  {
+   "streams": 2,
+   "rep": 1,
+   "max_tokens": 384,
+   "total_tokens": 768,
+   "wall_s": 8.249994299003447,
+   "aggregate_tps": 93.09097341955376,
+   "per_stream_decode_tps": [
+    86.464,
+    47.127
+   ],
+   "per_stream_tokens": [
+    384,
+    384
+   ],
+   "ttft_s": [
+    0.305,
+    0.123
+   ]
+  },
+  {
+   "streams": 4,
+   "rep": 0,
+   "max_tokens": 384,
+   "total_tokens": 1536,
+   "wall_s": 11.630051129999629,
+   "aggregate_tps": 132.07164636085733,
+   "per_stream_decode_tps": [
+    53.919,
+    33.283,
+    73.721,
+    46.718
+   ],
+   "per_stream_tokens": [
+    384,
+    384,
+    384,
+    384
+   ],
+   "ttft_s": [
+    0.459,
+    0.121,
+    0.573,
+    0.291
+   ]
+  },
+  {
+   "streams": 4,
+   "rep": 1,
+   "max_tokens": 384,
+   "total_tokens": 1536,
+   "wall_s": 11.69963330599785,
+   "aggregate_tps": 131.28616597005356,
+   "per_stream_decode_tps": [
+    54.791,
+    33.59,
+    70.086,
+    45.411
+   ],
+   "per_stream_tokens": [
+    384,
+    384,
+    384,
+    384
+   ],
+   "ttft_s": [
+    0.58,
+    0.297,
+    0.412,
+    0.177
+   ]
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "cmd": "depth",
+ "base": "http://127.0.0.1:8888",
+ "model": "DeepSeek-V4.1-Flash-1214",
+ "unix": 1797314976.8270624,
+ "result": [
+  {
+   "length": 131072,
+   "prompt_tokens": 131072,
+   "ttft_s": 61.10178254499988,
+   "tokens": 256,
+   "decode_tps": 85.91930792639106
+  }
+ ]
+}
